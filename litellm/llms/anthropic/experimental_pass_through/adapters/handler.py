@@ -121,6 +121,23 @@ class LiteLLMMessagesToCompletionTransformationHandler:
             Logging as LiteLLMLoggingObject,
         )
 
+        extra_kwargs = extra_kwargs or {}
+        output_config = extra_kwargs.pop("output_config", None)
+        if isinstance(output_config, dict):
+            # Anthropic output_config.format maps to output_format
+            if output_format is None:
+                output_format_candidate = output_config.get("format")
+                if isinstance(output_format_candidate, dict):
+                    output_format = output_format_candidate
+            # Anthropic output_config.effort maps to OpenAI reasoning_effort
+            output_config_effort = output_config.get("effort")
+            if (
+                isinstance(output_config_effort, str)
+                and "reasoning_effort" not in extra_kwargs
+                and thinking is None
+            ):
+                extra_kwargs["reasoning_effort"] = output_config_effort
+
         request_data = {
             "model": model,
             "messages": messages,
@@ -164,7 +181,6 @@ class LiteLLMMessagesToCompletionTransformationHandler:
             }
 
         excluded_keys = {"anthropic_messages"}
-        extra_kwargs = extra_kwargs or {}
         for key, value in extra_kwargs.items():
             if (
                 key == "litellm_logging_obj"

@@ -94,6 +94,49 @@ def test_anthropic_experimental_pass_through_messages_handler_custom_llm_provide
         assert call_kwargs["api_key"] == "test-api-key"
 
 
+def test_anthropic_messages_output_config_is_not_forwarded_to_completion():
+    """
+    Ensure output_config from Anthropic messages is converted/dropped for non-Anthropic models.
+
+    - output_config should NOT be forwarded to litellm.completion()
+    - output_config.format should map to response_format
+    - output_config.effort should map to reasoning_effort
+    """
+    from litellm.llms.anthropic.experimental_pass_through.messages.handler import (
+        anthropic_messages_handler,
+    )
+
+    output_schema = {
+        "type": "object",
+        "properties": {"answer": {"type": "string"}},
+        "required": ["answer"],
+        "additionalProperties": False,
+    }
+
+    with patch("litellm.completion", return_value=MagicMock()) as mock_completion:
+        try:
+            anthropic_messages_handler(
+                max_tokens=100,
+                messages=[{"role": "user", "content": "Hello, how are you?"}],
+                model="azure/o1",
+                api_key="test-api-key",
+                output_config={
+                    "format": {"type": "json_schema", "schema": output_schema},
+                    "effort": "low",
+                },
+            )
+        except Exception as e:
+            print(f"Error: {e}")
+
+        mock_completion.assert_called_once()
+        call_kwargs = mock_completion.call_args.kwargs
+
+        assert "output_config" not in call_kwargs
+        assert call_kwargs["response_format"]["type"] == "json_schema"
+        assert call_kwargs["response_format"]["json_schema"]["schema"] == output_schema
+        assert call_kwargs["reasoning_effort"] == "low"
+
+
 @pytest.mark.asyncio
 async def test_bedrock_converse_budget_tokens_preserved():
     """
